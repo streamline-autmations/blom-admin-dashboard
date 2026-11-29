@@ -135,13 +135,15 @@ export async function generateInvoiceDocument(order: any, normalizedItems: any[]
     } catch (e) {}
 
     // Header Details (first page only)
-    y = Math.max(20, logoHeight > 0 ? logoHeight + 10 : 20)
+    // Manual invoices put the title block level with the logo (top-left) to save a band of space.
+    y = isManual ? 20 + 24 : Math.max(20, logoHeight > 0 ? logoHeight + 10 : 20)
     drawText(isManual ? "INVOICE" : "RECEIPT", left, y, 24, true)
     y += 26
     drawText(`${isManual ? "Invoice" : "Receipt"} #: ${m_payment_id}`, left, y, 10, false, rgb(0.35, 0.38, 0.45))
     y += 16
     drawText(`Date: ${new Date(order.created_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Johannesburg' })}`, left, y, 10, false, rgb(0.35, 0.38, 0.45))
     y += 20
+    if (isManual) y = Math.max(y - 8, 20 + logoHeight + 6) // clear the logo's bottom edge
 
     drawLine(left, y, right, y)
     y += 22
@@ -237,9 +239,10 @@ export async function generateInvoiceDocument(order: any, normalizedItems: any[]
     // Items Table with Pagination
     normalizedItems.forEach((it: any) => {
       const manualLines = isManual ? wrapText(it.name || it.product_name || it.sku || "-", right - left - 210) : []
-      const rowHeight = isManual ? Math.max(ITEM_ROW_HEIGHT, manualLines.length * 13 + 6) : ITEM_ROW_HEIGHT
+      // Manual (in-store) invoices use tight rows so more lines fit per page.
+      const rowHeight = isManual ? manualLines.length * 12 + 3 : ITEM_ROW_HEIGHT
       // Check if we need a new page before drawing the item
-      y = checkPageBreak(y, rowHeight + 33)
+      y = checkPageBreak(y, rowHeight + (isManual ? 8 : 33))
 
       // If we're on a new page, redraw the table header
       if (pageNum > 1 && y === 20) {
@@ -271,7 +274,7 @@ export async function generateInvoiceDocument(order: any, normalizedItems: any[]
         displayName = truncated + "..."
       }
 
-      if (isManual) manualLines.forEach((line, index) => drawText(line, left, y + index * 13, 10))
+      if (isManual) manualLines.forEach((line, index) => drawText(line, left, y + index * 12, 10))
       else drawText(displayName, left, y, 10)
       drawRightText(String(qty), right - 150, y, 10)
       drawRightText(money(unit), right - 90, y, 10)
@@ -366,13 +369,16 @@ export async function generateInvoiceDocument(order: any, normalizedItems: any[]
     drawRightText(money(finalTotal), right - 20, y, 13, true)
 
     // Footer (only on last page)
-    y += 35
-    y = checkPageBreak(y, 40)
-    drawLine(left, y, right, y)
-    y += 18
-    drawText("Thank you for your purchase!", left, y, 10, false, rgb(0.35, 0.38, 0.45))
-    y += 14
-    drawText("Questions? Contact us: shopblomcosmetics@gmail.com | +27 79 548 3317", left, y, 9, false, rgb(0.4, 0.45, 0.52))
+    // Manual invoices already show the business contacts at the top, so skip the repeat.
+    if (!isManual) {
+      y += 35
+      y = checkPageBreak(y, 40)
+      drawLine(left, y, right, y)
+      y += 18
+      drawText("Thank you for your purchase!", left, y, 10, false, rgb(0.35, 0.38, 0.45))
+      y += 14
+      drawText("Questions? Contact us: shopblomcosmetics@gmail.com | +27 79 548 3317", left, y, 9, false, rgb(0.4, 0.45, 0.52))
+    }
 
     if (bankingDetails) {
       // Older invoices saved "Account holder"; blank fields (e.g. no account type) are omitted.
